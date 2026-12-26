@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sys
 from datetime import datetime
@@ -27,6 +28,34 @@ from drive_excel import (
 from extractor import CoverPageData, extract_cover_page, get_max_marks
 
 load_dotenv()
+
+
+def _sync_streamlit_secrets_to_env() -> None:
+    """Mirror Streamlit Community Cloud secrets into os.environ without overwriting existing env vars."""
+    try:
+        secrets = st.secrets
+    except Exception:  # noqa: BLE001
+        return
+
+    for key in ("GEMINI_API_KEY", "GCP_SERVICE_ACCOUNT_JSON", "GOOGLE_DRIVE_FOLDER_ID", "LOCAL_MODE"):
+        if os.getenv(key):
+            continue
+        try:
+            if key in secrets:
+                val = secrets[key]
+                if isinstance(val, str):
+                    os.environ[key] = val
+                elif hasattr(val, "to_dict"):
+                    os.environ[key] = json.dumps(val.to_dict())
+                elif isinstance(val, dict):
+                    os.environ[key] = json.dumps(val)
+                else:
+                    os.environ[key] = str(val)
+        except Exception:  # noqa: BLE001
+            continue
+
+
+_sync_streamlit_secrets_to_env()
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -179,9 +208,9 @@ def _render_header() -> None:
         storage_badge = '<span class="status-pill pill-warn">Drive Creds Missing</span>'
 
     subtitle = (
-        "Scan handwritten cover pages &rarr; verify &rarr; save to local templates/"
+        "Scan handwritten header / cover pages &rarr; verify &rarr; save to local templates/"
         if st.session_state.local_mode
-        else "Scan handwritten cover pages &rarr; verify &rarr; sync to Google Drive Excel"
+        else "Scan handwritten header / cover pages &rarr; verify &rarr; sync to Google Drive Excel"
     )
     st.markdown(
         f"""
@@ -252,7 +281,7 @@ def _render_settings() -> None:
 
 
 def _capture_image() -> tuple[bytes | None, str]:
-    st.subheader("1. Capture Cover Page")
+    st.subheader("1. Capture Header / Cover Page")
     tab_cam, tab_upload = st.tabs(["Camera", "Upload Image"])
 
     image_bytes: bytes | None = None
